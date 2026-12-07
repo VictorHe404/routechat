@@ -1,0 +1,29 @@
+# Tier -> ordered (provider, model) candidates. The router takes the first available provider.
+# Model ids: VERIFY against each catalog before the eval run (Victor):
+#   Ollama: `ollama list` on the ROG; NIM: build.nvidia.com; Gemini: ai.google.dev/models; Claude: docs.anthropic.com
+local:
+  provider: ollama
+  model: gemma4:e4b
+
+tiers:
+  simple:
+    - {provider: ollama, model: gemma4:e4b}
+    - {provider: gemini, model: gemini-flash-lite-latest}
+  common:
+    - {provider: nim, model: meta/llama-3.3-70b-instruct}
+    - {provider: gemini, model: gemini-flash-latest}
+    - {provider: ollama, model: gemma4:e4b}
+  advanced:
+    - {provider: anthropic, model: claude-sonnet-5-5}
+    - {provider: gemini, model: gemini-pro-latest}
+    - {provider: nim, model: meta/llama-3.3-70b-instruct}
+
+# Models shown in the UI picker (manual override, routed_reason "user_pick").
+pickable:
+  - {provider: ollama, model: gemma4:e4b}
+  - {provider: nim, model: meta/llama-3.3-70b-instruct}
+  - {provider: gemini, model: gemini-flash-latest}
+  - {provider: anthropic, model: claude-sonnet-5-5}
+
+# LLM judge for evals
+judge: {provider: gemini, model: gemini-flash-latest}

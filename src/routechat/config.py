@@ -24,6 +24,24 @@ class Settings(BaseSettings):
     app_env: Literal["dev", "test", "prod"] = "dev"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
+    # LLM providers. Keys come from .env (no BYOK UI in v1, see PRD scope).
+    # A provider whose key is missing is simply not registered.
+    ollama_base_url: str = "http://localhost:11434"
+    nvidia_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
+    models_config_path: str = "config/models.yaml"
+
+    # Guardrails (G3 budget, G4 limits). Set GUARDRAILS_ENABLED=false only for the "off" eval run.
+    session_budget_usd: float = 0.50
+    max_prompt_chars: int = 8000
+    rate_limit_per_minute: int = 20
+    guardrails_enabled: bool = True
+
+    # Role agents (A2A). Comma-separated role=url pairs, e.g.
+    # "backend=http://agent-backend:9001,frontend=http://agent-frontend:9002"
+    agent_urls: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -1,6 +1,6 @@
 # RouteChat
 
-BYOK multi-LLM chat with per-message model switching and auto routing.
+A lead agent splits a project into tasks, delegates them over A2A to role agents on different models, routes every call between a local GPU model and cloud models, and keeps durable project state.
 
 ## Dev setup
 
