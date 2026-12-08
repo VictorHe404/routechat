@@ -7,26 +7,40 @@ Run with:  uvicorn routechat.main:create_app --factory
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
+import yaml
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from routechat import __version__
+from routechat.api.models_api import router as models_router
 from routechat.config import Settings, get_settings
+from routechat.cost.metered import MeteredLLMClient
+from routechat.cost.prices import seed_prices
 from routechat.db.engine import check_db, init_db, make_engine, make_session_factory
+from routechat.guardrails.budget import BudgetGuard
+from routechat.llm.client import LLMClient
 
 log = logging.getLogger(__name__)
+PRICES_PATH = "config/prices.yaml"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the app. Tests pass their own Settings; production reads the environment."""
+def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None) -> FastAPI:
+    """Build the app. Tests pass their own Settings (and a fake LLMClient)."""
     settings = settings or get_settings()
     engine = make_engine(settings)  # lazy: no connection is opened here
+    session_factory = make_session_factory(engine)
+
+    def prepare_db() -> None:
+        init_db(engine)
+        if Path(PRICES_PATH).exists():
+            seed_prices(session_factory, PRICES_PATH)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if check_db(engine):
-            init_db(engine)
+            prepare_db()
         else:
             log.error("database unavailable at startup; /ready will report 503")
         yield
@@ -35,7 +49,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="RouteChat", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
-    app.state.session_factory = make_session_factory(engine)
+    app.state.session_factory = session_factory
+    app.state.models_config = yaml.safe_load(Path(settings.models_config_path).read_text())
+    app.state.llm = MeteredLLMClient(llm or LLMClient.from_settings(settings), session_factory)
+    app.state.budget = BudgetGuard(session_factory, settings.session_budget_usd)
 
     @app.get("/health", tags=["ops"])
     def health() -> dict[str, str]:
@@ -47,7 +64,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Readiness probe: the database answers and the schema exists."""
         if not check_db(engine):
             return JSONResponse({"status": "db_unavailable"}, status_code=503)
-        init_db(engine)  # cheap no-op once tables exist; covers a DB that came up after the API
+        prepare_db()  # cheap once tables exist; covers a DB that came up after the API
         return JSONResponse({"status": "ready"})
 
+    app.include_router(models_router)
     return app

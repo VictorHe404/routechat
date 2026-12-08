@@ -9,18 +9,18 @@ ENV UV_COMPILE_BYTECODE=1 \
     PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 
+# Non-root user owns /app from the start, so no slow recursive chown at the end.
+RUN useradd --create-home --uid 1000 app && mkdir /app && chown app /app
+USER app
 WORKDIR /app
 
 # Dependencies first so code edits don't bust this layer.
-COPY pyproject.toml uv.lock README.md ./
+COPY --chown=app pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-COPY src ./src
-COPY config ./config
+COPY --chown=app src ./src
+COPY --chown=app config ./config
 RUN uv sync --frozen --no-dev
-
-RUN useradd --create-home --uid 1000 app && chown -R app /app
-USER app
 
 EXPOSE 8000
 CMD ["uvicorn", "routechat.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
