@@ -17,6 +17,7 @@ def _app(tmp_path, *, guarded: bool = True, **kw):
     provider = FakeProvider()
     a2a, _ = _team(tmp_path, provider)
     llm = LLMClient({"ollama": provider, "anthropic": FakeProvider("anthropic")})
+    kw.setdefault("app_env", "dev")  # the /debug hooks exist only in dev
     settings = _settings(tmp_path, guardrails_enabled=guarded, **kw)
     return create_app(settings, llm=llm, a2a=a2a), provider
 
