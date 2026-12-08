@@ -18,7 +18,10 @@ class GeminiProvider:
     name = "gemini"
 
     def __init__(self, api_key: str) -> None:
-        self._client = genai.Client(api_key=api_key)
+        # v1beta: some current model ids are listed there but not on v1.
+        self._client = genai.Client(
+            api_key=api_key, http_options=types.HttpOptions(api_version="v1beta")
+        )
 
     def _args(self, req: ChatRequest) -> tuple[list[types.Content], types.GenerateContentConfig]:
         system, rest = split_system(req.messages)

@@ -1,5 +1,6 @@
 # Tier -> ordered (provider, model) candidates. The router takes the first available provider.
-# Model ids: VERIFY against each catalog before the eval run (Victor):
+# Model ids checked against the ROG's keys on 2026-12-07 (Gemini v1beta list, NIM /v1/models).
+# Re-VERIFY against each catalog before the eval run (Victor):
 #   Ollama: `ollama list` on the ROG; NIM: build.nvidia.com; Gemini: ai.google.dev/models; Claude: docs.anthropic.com
 local:
   provider: ollama
@@ -8,22 +9,22 @@ local:
 tiers:
   simple:
     - {provider: ollama, model: gemma4:e4b}
-    - {provider: gemini, model: gemini-flash-lite-latest}
+    - {provider: gemini, model: gemini-3.5-flash-lite}
   common:
-    - {provider: nim, model: meta/llama-3.3-70b-instruct}
-    - {provider: gemini, model: gemini-flash-latest}
+    - {provider: nim, model: nvidia/nemotron-3.5-lightning-30b-a3b}
+    - {provider: gemini, model: gemini-3.5-flash}
     - {provider: ollama, model: gemma4:e4b}
   advanced:
     - {provider: anthropic, model: claude-sonnet-5-5}
-    - {provider: gemini, model: gemini-pro-latest}
-    - {provider: nim, model: meta/llama-3.3-70b-instruct}
+    - {provider: gemini, model: gemini-3.1-pro-preview}
+    - {provider: nim, model: nvidia/nemotron-3-ultra-550b-a55b}
 
 # Models shown in the UI picker (manual override, routed_reason "user_pick").
 pickable:
   - {provider: ollama, model: gemma4:e4b}
-  - {provider: nim, model: meta/llama-3.3-70b-instruct}
-  - {provider: gemini, model: gemini-flash-latest}
+  - {provider: nim, model: nvidia/nemotron-3.5-lightning-30b-a3b}
+  - {provider: gemini, model: gemini-3.5-flash}
   - {provider: anthropic, model: claude-sonnet-5-5}
 
 # LLM judge for evals
-judge: {provider: gemini, model: gemini-flash-latest}
+judge: {provider: gemini, model: gemini-3.5-flash}
