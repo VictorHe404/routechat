@@ -45,6 +45,7 @@ def test_ollama_chat_maps_usage() -> None:
     sent = json.loads(route.calls[0].request.content)
     assert sent["messages"][0] == {"role": "system", "content": "be brief"}
     assert sent["stream"] is False
+    assert sent["think"] is False
     assert (r.text, r.tokens_in, r.tokens_out, r.provider) == ("ok", 12, 3, "ollama")
 
 

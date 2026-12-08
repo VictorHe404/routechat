@@ -19,6 +19,9 @@ class OllamaProvider:
             "model": req.model,
             "messages": [m.model_dump() for m in req.messages],
             "stream": stream,
+            # Gemma 4 and other thinking models otherwise spend the token budget on hidden
+            # reasoning and return empty content. Routed calls want the answer only.
+            "think": False,
             "options": {"temperature": req.temperature, "num_predict": req.max_tokens},
         }
         if req.json_mode:
