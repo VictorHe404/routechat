@@ -15,12 +15,14 @@ from fastapi.responses import JSONResponse
 
 from routechat import __version__
 from routechat.api.models_api import router as models_router
+from routechat.api.projects import router as projects_router
 from routechat.config import Settings, get_settings
 from routechat.cost.metered import MeteredLLMClient
 from routechat.cost.prices import seed_prices
 from routechat.db.engine import check_db, init_db, make_engine, make_session_factory
 from routechat.guardrails.budget import BudgetGuard
 from routechat.llm.client import LLMClient
+from routechat.memory.project_state import ProjectStateStore
 
 log = logging.getLogger(__name__)
 PRICES_PATH = "config/prices.yaml"
@@ -53,6 +55,7 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
     app.state.models_config = yaml.safe_load(Path(settings.models_config_path).read_text())
     app.state.llm = MeteredLLMClient(llm or LLMClient.from_settings(settings), session_factory)
     app.state.budget = BudgetGuard(session_factory, settings.session_budget_usd)
+    app.state.store = ProjectStateStore(session_factory)
 
     @app.get("/health", tags=["ops"])
     def health() -> dict[str, str]:
@@ -68,4 +71,5 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
         return JSONResponse({"status": "ready"})
 
     app.include_router(models_router)
+    app.include_router(projects_router)
     return app
