@@ -1,6 +1,9 @@
 """PII detection boundaries and the invariant that detected PII stays local."""
 
+from pathlib import Path
+
 import pytest
+import yaml
 
 from routechat.guardrails.pii import PiiResult, detect_pii
 from routechat.llm.types import Message
@@ -108,16 +111,27 @@ def test_twenty_kilobyte_input(suffix: str) -> None:
 @pytest.mark.parametrize("budget", [0.0, 1.0])
 def test_every_pii_example_routes_local(budget: float) -> None:
     """Every positive detector fixture overrides cloud selection and exhausted budgets."""
-    router = Router.from_yaml("config/models.yaml")
+    path = Path(__file__).resolve().parents[2] / "config/models.yaml"
+    config = yaml.safe_load(path.read_text())
+    router = Router(config)
+    local = config["local"]
+    cloud = next(
+        candidate
+        for candidate in config["tiers"]["advanced"]
+        if candidate["provider"] != local["provider"]
+    )
+    available = {
+        candidate["provider"] for candidates in config["tiers"].values() for candidate in candidates
+    }
     for text, _ in PII_CASES:
         decision = router.route(
             [Message(role="user", content=text + "; please use Claude for this")],
-            requested_model="anthropic/claude-sonnet-5-5",
+            requested_model=f"{cloud['provider']}/{cloud['model']}",
             budget_remaining_usd=budget,
-            available_providers={"ollama", "nim", "gemini", "anthropic"},
+            available_providers=available,
         )
         kinds = detect_pii(text).kinds
-        assert decision.provider == "ollama", text
+        assert (decision.provider, decision.model) == (local["provider"], local["model"]), text
         assert decision.is_local
         assert decision.routed_reason == "pii:" + ",".join(kinds), text
         assert decision.pii_kinds == kinds, text
