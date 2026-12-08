@@ -1,11 +1,21 @@
 [project]
 name = "routechat"
 version = "0.1.0"
-description = "BYOK multi-LLM chat with per-message model switching and auto routing"
+description = "Multi-agent team lead with A2A delegation, hybrid local/cloud routing and durable project memory"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "a2a-sdk[http-server]>=1.4",
+    "anthropic>=2.18",
     "fastapi>=0.162.4",
+    "google-genai>=3.7",
+    "httpx>=0.28.1",
+    "openai>=3.66",
+    "psycopg[binary]>=3.3",
+    "pydantic-settings>=2.16.2",
+    "pyyaml>=6",
+    "sqlalchemy>=2.1",
+    "streamlit>=1.68",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -13,6 +23,7 @@ dependencies = [
 dev = [
     "httpx>=0.28.1",
     "pytest>=9.2.0",
+    "respx>=0.22",
     "ruff>=0.17.4",
 ]
 
