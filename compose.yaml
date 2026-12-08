@@ -49,6 +49,7 @@ services:
 
   ui:
     image: routechat:dev
+    pull_policy: never   # built by the api service; never try Docker Hub
     command: ["streamlit", "run", "src/routechat/ui/app.py", "--server.port", "8501", "--server.address", "0.0.0.0", "--server.headless", "true"]
     environment:
       API_BASE_URL: http://api:8000
