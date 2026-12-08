@@ -5,6 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from routechat.cost.ledger import UsageTotals, usage_totals
 from routechat.memory.project_state import NotFound, ProjectStateStore
 
 router = APIRouter(tags=["projects"])
@@ -135,3 +136,11 @@ def list_messages(
     store = _store(request)
     _project_or_404(store, project_id)
     return [ChatMessageOut.model_validate(m) for m in store.list_messages(project_id, agent)]
+
+
+@router.get("/projects/{project_id}/usage")
+def get_usage(project_id: int, request: Request) -> UsageTotals:
+    """Spend so far and budget left for one project (ledger totals, per model)."""
+    _project_or_404(_store(request), project_id)
+    with request.app.state.session_factory() as s:
+        return usage_totals(s, project_id, request.app.state.settings.session_budget_usd)

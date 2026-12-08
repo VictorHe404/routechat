@@ -11,4 +11,9 @@ def test_health_returns_ok_version_and_env(settings: Settings) -> None:
     resp = client.get("/health")
 
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "version": __version__, "env": "test"}
+    assert resp.json() == {
+        "status": "ok",
+        "version": __version__,
+        "env": "test",
+        "guardrails": "on",
+    }

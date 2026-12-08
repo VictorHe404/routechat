@@ -14,6 +14,7 @@ class RoutedLLM:
     llm: MeteredLLMClient
     router: Router
     budget: BudgetGuard
+    guardrails: bool = True  # False only for the guardrails-off eval run (skips G3)
 
     async def call(
         self,
@@ -30,6 +31,7 @@ class RoutedLLM:
             requested_model=None if requested_model in (None, "", "auto") else requested_model,
             budget_remaining_usd=self.budget.remaining(project_id),
             available_providers=self.llm.available,
+            enforce_guardrails=self.guardrails,
         )
         req = ChatRequest(
             messages=messages, model=decision.model, max_tokens=max_tokens, json_mode=json_mode

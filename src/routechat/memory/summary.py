@@ -17,9 +17,18 @@ def _esc(text: str) -> str:
 
 
 def build_state_summary(
-    store: ProjectStateStore, project_id: int, for_role: str, max_chars: int = 2000
+    store: ProjectStateStore,
+    project_id: int,
+    for_role: str,
+    max_chars: int = 2000,
+    *,
+    quoted: bool = True,
 ) -> str:
-    """Deterministic text summary: goal, tasks by role, last 5 decisions, artifacts."""
+    """Deterministic text summary: goal, tasks by role, last 5 decisions, artifacts.
+
+    quoted=False (guardrails off, eval only) gives the raw text without the data wrapper.
+    """
+    esc = _esc if quoted else (lambda text: text)
     project = store.get_project(project_id)
     tasks = store.list_tasks(project_id)
     decisions = list(store.list_decisions(project_id))[:5]
@@ -40,10 +49,12 @@ def build_state_summary(
 
     # Drop oldest detail first until it fits: artifacts, then decisions, then tasks.
     sections = [head, task_lines, decision_lines, artifact_lines]
-    body = "\n".join(_esc(line) for sec in sections for line in sec)
+    body = "\n".join(esc(line) for sec in sections for line in sec)
     for sec in (artifact_lines, decision_lines, task_lines):
         while len(body) > max_chars and len(sec) > 1:
             sec.pop()
-            body = "\n".join(_esc(line) for s in sections for line in s)
+            body = "\n".join(esc(line) for s in sections for line in s)
     body = body[:max_chars]
+    if not quoted:
+        return body
     return f'{HEADER}\n<project_state untrusted="true">\n{body}\n</project_state>'

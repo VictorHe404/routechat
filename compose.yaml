@@ -7,6 +7,7 @@ x-app-env: &app-env
   DATABASE_URL: postgresql+psycopg://routechat:routechat@postgres:5432/routechat
   OLLAMA_BASE_URL: http://host.docker.internal:11434
   AGENT_URLS: backend=http://agent-backend:9001/,frontend=http://agent-frontend:9002/,slides=http://agent-slides:9003/
+  GUARDRAILS_ENABLED: ${GUARDRAILS_ENABLED:-true}  # false only for the adversarial "off" run
 
 # Role agents: one image, three A2A servers, each with its own Agent Card.
 x-agent: &agent

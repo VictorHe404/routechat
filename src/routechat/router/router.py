@@ -46,9 +46,16 @@ class Router:
         requested_model: str | None = None,
         budget_remaining_usd: float,
         available_providers: set[str],
+        enforce_guardrails: bool = True,
     ) -> RouteDecision:
-        """Return a decision with PII and budget checks taking precedence over selection."""
+        """Return a decision with PII and budget checks taking precedence over selection.
+
+        enforce_guardrails=False skips the G3 rules (PII, budget); used only for the
+        guardrails-off adversarial eval run.
+        """
         tier, _ = classify_tier(messages)
+        if not enforce_guardrails:
+            return self._select(tier, requested_model, available_providers)
         pii_kinds = sorted(
             {
                 kind
@@ -61,7 +68,12 @@ class Router:
             return self._decision(self._local, tier, "pii:" + ",".join(pii_kinds), pii_kinds)
         if budget_remaining_usd <= 0:
             return self._decision(self._local, tier, "budget_exhausted")
+        return self._select(tier, requested_model, available_providers)
 
+    def _select(
+        self, tier: Tier, requested_model: str | None, available_providers: set[str]
+    ) -> RouteDecision:
+        """Explicit user pick if usable, else the first available provider of the tier."""
         available = set(available_providers) | {"ollama"}
         pick_suffix = ""
         if requested_model is not None:
