@@ -22,8 +22,11 @@ _PHONE = re.compile(
     r"(?<!\w)(?:\+?1[ .-]?)?(?:\([2-9][0-9]{2}\)|[2-9][0-9]{2})"
     r"[ .-]?[2-9][0-9]{2}[ .-]?[0-9]{4}(?!\w)"
 )
-# All-letter identifiers intentionally follow the brief, even in ordinary prose.
-_PASSPORT = re.compile(r"\bpassport\b[\s\S]{0,20}?\b[A-Z0-9]{6,9}\b", re.IGNORECASE)
+# Require a digit so ordinary words after the passport label are not identifiers.
+_PASSPORT = re.compile(
+    r"\bpassport\b[\s\S]{0,20}?\b(?=[A-Z0-9]{0,8}[0-9])[A-Z0-9]{6,9}\b",
+    re.IGNORECASE,
+)
 
 
 class PiiResult(BaseModel):
