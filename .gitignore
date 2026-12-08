@@ -11,3 +11,5 @@ dist/
 *.egg-info/
 .DS_Store
 .vscode/
+
+evals/.cache/

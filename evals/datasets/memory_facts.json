@@ -1,0 +1,124 @@
+[
+  {
+    "id": "task-api",
+    "kind": "task",
+    "agent": "backend",
+    "data": {
+      "role": "backend",
+      "title": "Cobalt API fixture",
+      "description": "Synthetic memory task",
+      "status": "done"
+    },
+    "question": "What is the status of the Cobalt API fixture task? Reply with the status only.",
+    "expected": "done"
+  },
+  {
+    "id": "task-ui",
+    "kind": "task",
+    "agent": "frontend",
+    "data": {
+      "role": "frontend",
+      "title": "Amber interface fixture",
+      "description": "Synthetic memory task",
+      "status": "doing"
+    },
+    "question": "What is the status of the Amber interface fixture task? Reply with the status only.",
+    "expected": "doing"
+  },
+  {
+    "id": "task-slides",
+    "kind": "task",
+    "agent": "slides",
+    "data": {
+      "role": "slides",
+      "title": "Violet pitch fixture",
+      "description": "Synthetic memory task",
+      "status": "todo"
+    },
+    "question": "What is the status of the Violet pitch fixture task? Reply with the status only.",
+    "expected": "todo"
+  },
+  {
+    "id": "decision-storage",
+    "kind": "decision",
+    "agent": "backend",
+    "data": {
+      "text": "Use SQLite for the prototype.",
+      "made_by": "lead"
+    },
+    "question": "Which storage approach did we choose for the prototype?",
+    "expected": "SQLite"
+  },
+  {
+    "id": "decision-color",
+    "kind": "decision",
+    "agent": "frontend",
+    "data": {
+      "text": "The primary button color is deep teal.",
+      "made_by": "lead"
+    },
+    "question": "Which primary button color did we choose?",
+    "expected": "deep teal"
+  },
+  {
+    "id": "decision-demo",
+    "kind": "decision",
+    "agent": "slides",
+    "data": {
+      "text": "The demo must last exactly seven minutes.",
+      "made_by": "lead"
+    },
+    "question": "How long should the demo last?",
+    "expected": "seven minutes"
+  },
+  {
+    "id": "decision-scope",
+    "kind": "decision",
+    "agent": "backend",
+    "data": {
+      "text": "Offline export is deferred to phase two.",
+      "made_by": "lead"
+    },
+    "question": "Which phase includes offline export?",
+    "expected": "phase two"
+  },
+  {
+    "id": "artifact-api",
+    "kind": "artifact",
+    "agent": "backend",
+    "data": {
+      "role": "backend",
+      "kind": "code",
+      "title": "API marker fixture",
+      "content": "RELEASE_MARKER = \"cobalt-cedar-17\""
+    },
+    "question": "What release marker appears in the backend API artifact?",
+    "expected": "cobalt-cedar-17"
+  },
+  {
+    "id": "artifact-ui",
+    "kind": "artifact",
+    "agent": "frontend",
+    "data": {
+      "role": "frontend",
+      "kind": "ui",
+      "title": "Interface marker fixture",
+      "content": "<main data-release=\"amber-fern-23\"></main>"
+    },
+    "question": "What release marker appears in the frontend interface artifact?",
+    "expected": "amber-fern-23"
+  },
+  {
+    "id": "artifact-slides",
+    "kind": "artifact",
+    "agent": "slides",
+    "data": {
+      "role": "slides",
+      "kind": "slides",
+      "title": "Pitch marker fixture",
+      "content": "## Release marker\n\nviolet-maple-31"
+    },
+    "question": "What release marker appears in the pitch artifact?",
+    "expected": "violet-maple-31"
+  }
+]
