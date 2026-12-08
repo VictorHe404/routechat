@@ -14,6 +14,10 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from routechat import __version__
+from routechat.agents.a2a_client import A2AClient
+from routechat.agents.lead import LeadAgent
+from routechat.agents.routing import RoutedLLM
+from routechat.api.chat import router as chat_router
 from routechat.api.models_api import router as models_router
 from routechat.api.projects import router as projects_router
 from routechat.config import Settings, get_settings
@@ -23,12 +27,18 @@ from routechat.db.engine import check_db, init_db, make_engine, make_session_fac
 from routechat.guardrails.budget import BudgetGuard
 from routechat.llm.client import LLMClient
 from routechat.memory.project_state import ProjectStateStore
+from routechat.router.router import Router
 
 log = logging.getLogger(__name__)
 PRICES_PATH = "config/prices.yaml"
 
 
-def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    llm: LLMClient | None = None,
+    a2a: A2AClient | None = None,
+) -> FastAPI:
     """Build the app. Tests pass their own Settings (and a fake LLMClient)."""
     settings = settings or get_settings()
     engine = make_engine(settings)  # lazy: no connection is opened here
@@ -56,6 +66,11 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
     app.state.llm = MeteredLLMClient(llm or LLMClient.from_settings(settings), session_factory)
     app.state.budget = BudgetGuard(session_factory, settings.session_budget_usd)
     app.state.store = ProjectStateStore(session_factory)
+    app.state.router = Router.from_yaml(settings.models_config_path)
+    app.state.routed = RoutedLLM(app.state.llm, app.state.router, app.state.budget)
+    app.state.lead = LeadAgent(
+        app.state.store, app.state.routed, a2a or A2AClient(settings.agent_url_map())
+    )
 
     @app.get("/health", tags=["ops"])
     def health() -> dict[str, str]:
@@ -72,4 +87,5 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
 
     app.include_router(models_router)
     app.include_router(projects_router)
+    app.include_router(chat_router)
     return app
