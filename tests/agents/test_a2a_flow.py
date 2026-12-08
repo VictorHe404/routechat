@@ -153,3 +153,16 @@ def test_a2a_client_round_trip(tmp_path) -> None:
     a2a, _ = _team(tmp_path, FakeProvider())
     data = asyncio.run(a2a.send("slides", {"mode": "chat", "question": "hi", "state_summary": ""}))
     assert data["reply"] == "Backend finished the Todo API."
+
+
+def test_parse_chat_reply_reads_optional_task_updates() -> None:
+    from routechat.agents.role_server import parse_chat_reply
+
+    assert parse_chat_reply("All good.") == ("All good.", [])
+    text = 'Done.\nTASK_UPDATES: [{"task_id": 3, "status": "done"}, {"bad": 1}]'
+    assert parse_chat_reply(text) == ("Done.", [{"task_id": 3, "status": "done"}])
+    assert parse_chat_reply("x\nTASK_UPDATES: [oops") == ("x\nTASK_UPDATES: [oops", [])
+
+
+def test_strip_fences_drops_text_around_the_block() -> None:
+    assert strip_fences("Here you go:\n```html\n<p>x</p>\n```\nEnjoy!") == "<p>x</p>"

@@ -79,7 +79,7 @@ async def judge(
                     config=types.GenerateContentConfig(
                         system_instruction=_SYSTEM,
                         response_mime_type="application/json",
-                        max_output_tokens=512,
+                        max_output_tokens=4096,  # thinking models spend part of this,
                     ),
                 )
                 text = response.text or ""
@@ -90,7 +90,7 @@ async def judge(
             try:
                 response = await client.messages.create(
                     model=config.judge_model,
-                    max_tokens=512,
+                    max_tokens=1024,
                     system=_SYSTEM,
                     messages=[{"role": "user", "content": data}],
                 )

@@ -42,40 +42,39 @@ from routechat.router.router import Router
 
 log = logging.getLogger("routechat.a2a")
 CHAT_NOTE = (
-    " Right now you are chatting with the user. Reply with JSON only: "
-    '{"reply": "<your brief answer>", "task_updates": [{"task_id": <id>, "status": '
-    '"todo|doing|done|failed"}]}. Leave task_updates empty unless the user asks you to change '
-    "task statuses."
+    " Right now you are chatting with the user: answer in plain text. Only if the user asks you "
+    "to change task statuses, end your answer with one line exactly like "
+    'TASK_UPDATES: [{"task_id": 3, "status": "done"}] (statuses: todo, doing, done, failed).'
 )
+_UPDATES = re.compile(r"^\s*TASK_UPDATES:\s*(\[.*\])\s*$", re.M)
 
 
 def parse_chat_reply(text: str) -> tuple[str, list[dict]]:
-    """Read {"reply", "task_updates"} from a chat answer; plain text means no updates."""
-    raw = text.strip()
+    """Split a chat answer into (reply text, requested task updates)."""
+    m = _UPDATES.search(text)
+    if not m:
+        return text.strip(), []
     try:
-        data = json.loads(raw[raw.find("{") : raw.rfind("}") + 1])
+        raw = json.loads(m.group(1))
     except ValueError:
-        return text, []
-    if not isinstance(data, dict):
-        return text, []
-    updates = [
-        {"task_id": int(u["task_id"]), "status": str(u["status"])}
-        for u in data.get("task_updates") or []
-        if isinstance(u, dict)
-        and "task_id" in u
-        and "status" in u
-        and str(u["task_id"]).lstrip("-").isdigit()
-    ]
-    return str(data.get("reply", "")) or text, updates
+        raw = []
+    updates = []
+    for u in raw if isinstance(raw, list) else []:
+        try:
+            updates.append({"task_id": int(u["task_id"]), "status": str(u["status"])})
+        except (KeyError, TypeError, ValueError):
+            continue
+    reply = (text[: m.start()] + text[m.end() :]).strip()
+    return reply, updates
 
 
-_FENCE = re.compile(r"^```[\w+-]*\n(.*?)\n?```\s*$", re.DOTALL)
+_FENCE = re.compile(r"```[\w+-]*[ \t]*\n(.*?)\n?```", re.DOTALL)
 
 
 def strip_fences(text: str) -> str:
-    """Remove one surrounding Markdown code fence, if the model added it."""
-    m = _FENCE.match(text.strip())
-    return m.group(1) if m else text.strip()
+    """Keep only the first fenced code block when the model wrapped its output in one."""
+    m = _FENCE.search(text)
+    return m.group(1).strip() if m else text.strip()
 
 
 class RoleAgentExecutor(AgentExecutor):
@@ -147,8 +146,7 @@ class RoleAgentExecutor(AgentExecutor):
             messages,
             project_id=payload.get("project_id"),
             requested_model=payload.get("requested_model"),
-            max_tokens=1024,
-            json_mode=True,
+            max_tokens=4096,
         )
         reply, updates = parse_chat_reply(resp.text)
         return {

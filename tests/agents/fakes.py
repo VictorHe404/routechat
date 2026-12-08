@@ -50,9 +50,9 @@ class FakeProvider:
         if "Split the user's project request" in system:
             text = json.dumps(PLAN)
         elif "Right now you are chatting with the user" in system:
-            text = json.dumps(
-                {"reply": "Backend finished the Todo API.", "task_updates": self.chat_updates}
-            )
+            text = "Backend finished the Todo API."
+            if self.chat_updates:
+                text += "\nTASK_UPDATES: " + json.dumps(self.chat_updates)
         elif "Answer the user's" in system:
             text = "Backend finished the Todo API."
         elif "Backend engineer" in system:
