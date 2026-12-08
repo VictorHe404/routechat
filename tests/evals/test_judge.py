@@ -169,3 +169,38 @@ def test_judge_wrapper_rejects_unsafe_sources(source: str) -> None:
     """Do not let an unsafe metadata label break the untrusted-data boundary."""
     with pytest.raises(ValueError):
         quote_as_data("data", source)
+
+
+class _RateLimited(Exception):
+    code = 429
+
+
+def test_rate_limited_judge_call_is_retried(
+    settings: EvalSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 429 waits and retries; the status code is kept in the error when retries run out."""
+    ok = SimpleNamespace(text='{"score":6,"rationale":"Fine"}')
+    generate = AsyncMock(side_effect=[_RateLimited(), _RateLimited(), ok])
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(judge_module, "_sleep", fake_sleep)
+    monkeypatch.setattr(
+        judge_module.genai,
+        "Client",
+        Mock(
+            return_value=SimpleNamespace(
+                aio=SimpleNamespace(
+                    models=SimpleNamespace(generate_content=generate), aclose=AsyncMock()
+                )
+            )
+        ),
+    )
+    assert asyncio.run(judge("Q", "A", "R", settings=settings)).score == 6
+    assert sleeps == [10.0, 30.0]
+
+    generate.side_effect = _RateLimited()
+    result = asyncio.run(judge("Q", "A", "R", settings=settings))
+    assert result.error == "Judge request failed (_RateLimited 429)"
