@@ -25,6 +25,10 @@ from routechat.ui.api_client import (
 
 _BASE = "https://routechat.test"
 _TIME = "2026-12-07T20:00:00Z"
+# Synthetic HTTP fixtures deliberately independent of production model catalogs.
+_LOCAL_MODEL = {"provider": "ollama", "model": "fixture-local", "local": True}
+_CLOUD_MODEL = {"provider": "nim", "model": "fixture/cloud", "local": False}
+_CLOUD_PICK = f"{_CLOUD_MODEL['provider']}/{_CLOUD_MODEL['model']}"
 _PROJECT = {"id": 1, "name": "Demo", "goal": "Build a todo app", "created_at": _TIME}
 _TASK = {
     "id": 7,
@@ -60,8 +64,8 @@ _MESSAGE = {
     "agent": "lead",
     "role": "assistant",
     "content": "Working on it",
-    "provider": "ollama",
-    "model": "gemma4:e4b",
+    "provider": _LOCAL_MODEL["provider"],
+    "model": _LOCAL_MODEL["model"],
     "tier": "simple",
     "routed_reason": "tier:simple",
     "blocked_by": None,
@@ -77,8 +81,8 @@ _USAGE = {
     "budget_remaining_usd": 0.499,
     "by_model": [
         {
-            "provider": "nim",
-            "model": "demo",
+            "provider": _CLOUD_MODEL["provider"],
+            "model": _CLOUD_MODEL["model"],
             "calls": 1,
             "tokens_in": 10,
             "tokens_out": 20,
@@ -89,8 +93,8 @@ _USAGE = {
 _REPLY = {
     "message_id": 6,
     "reply": "Plan ready",
-    "provider": "ollama",
-    "model": "gemma4:e4b",
+    "provider": _LOCAL_MODEL["provider"],
+    "model": _LOCAL_MODEL["model"],
     "tier": "simple",
     "routed_reason": "tier:simple",
     "blocked_by": None,
@@ -129,7 +133,7 @@ def client() -> Iterator[ApiClient]:
             (),
             {},
             None,
-            [{"provider": "ollama", "model": "gemma4:e4b", "local": True}],
+            [{"provider": _LOCAL_MODEL["provider"], "model": _LOCAL_MODEL["model"], "local": True}],
             Model,
             200,
         ),
@@ -208,8 +212,8 @@ def client() -> Iterator[ApiClient]:
             "/projects/1/chat",
             "chat",
             (1, "backend", "Fix it"),
-            {"model": "nim/meta/demo"},
-            {"agent": "backend", "message": "Fix it", "model": "nim/meta/demo"},
+            {"model": _CLOUD_PICK},
+            {"agent": "backend", "message": "Fix it", "model": _CLOUD_PICK},
             _REPLY,
             ChatReply,
             200,

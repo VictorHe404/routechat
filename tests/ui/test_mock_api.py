@@ -10,7 +10,7 @@ import respx
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from routechat.ui.api_client import Agent, ApiClient, ApiError, ChatReply
+from routechat.ui.api_client import Agent, ApiClient, ApiError, ChatReply, Model
 from routechat.ui.mock_api import MockApiClient
 from routechat.ui.settings import UISettings
 
@@ -21,6 +21,12 @@ _APP = Path(__file__).resolve().parents[2] / "src/routechat/ui/app.py"
 def api() -> MockApiClient:
     """Create isolated canned data for each test."""
     return MockApiClient()
+
+
+@pytest.fixture
+def local_model(api: MockApiClient) -> Model:
+    """Derive the expected local choice from the public mock catalog."""
+    return next(model for model in api.list_models() if model.local)
 
 
 def test_initial_data(api: MockApiClient) -> None:
@@ -63,9 +69,15 @@ def test_create_project_and_empty_resources(api: MockApiClient) -> None:
 
 
 @pytest.mark.parametrize("agent", ["lead", "backend", "frontend", "slides"])
-@pytest.mark.parametrize("model", ["auto", "ollama/gemma4:e4b", "nim/meta/llama-3.3-70b-instruct"])
-def test_chat_appends_reply_and_updates_usage(api: MockApiClient, agent: Agent, model: str) -> None:
-    """Preserve selected agents/models and keep mock usage internally consistent."""
+@pytest.mark.parametrize("selection", ["auto", "local", "cloud"])
+def test_chat_appends_reply_and_updates_usage(
+    api: MockApiClient, agent: Agent, selection: str
+) -> None:
+    """Preserve selected agents/models without assuming catalog model identifiers."""
+    model = "auto"
+    if selection != "auto":
+        selected = next(item for item in api.list_models() if item.local == (selection == "local"))
+        model = f"{selected.provider}/{selected.model}"
     before_messages = api.list_messages(1, agent)
     before_usage = api.get_usage(1)
     reply = api.chat(1, agent, "Please continue the demo", model=model)
@@ -85,7 +97,7 @@ def test_chat_appends_reply_and_updates_usage(api: MockApiClient, agent: Agent, 
     assert usage.tokens_out == sum(row.tokens_out for row in usage.by_model)
     assert usage.cost_usd == pytest.approx(sum(row.cost_usd for row in usage.by_model))
     assert usage.budget_remaining_usd == pytest.approx(usage.budget_usd - usage.cost_usd)
-    if model.startswith("ollama/"):
+    if selection == "local":
         assert usage.cost_usd == before_usage.cost_usd
 
 
@@ -186,13 +198,16 @@ def app(monkeypatch: pytest.MonkeyPatch, respx_mock: respx.MockRouter) -> AppTes
     return AppTest.from_file(_APP, default_timeout=15).run()
 
 
-def test_all_tabs_render_mock_data(app: AppTest) -> None:
+def test_all_tabs_render_mock_data(app: AppTest, local_model: Model) -> None:
     """Render chat, every task state, both artifacts, model choices, and cost metrics."""
     assert not app.exception
     assert [tab.label for tab in app.tabs] == ["Chat", "Task board", "Artifacts", "Cost"]
     assert app.selectbox(key="project_id").value == 1
     assert app.radio(key="agent").value == "lead"
-    assert "ollama/gemma4:e4b (local)" in app.selectbox(key="selected_model").options
+    assert (
+        f"{local_model.provider}/{local_model.model} (local)"
+        in app.selectbox(key="selected_model").options
+    )
     assert len(app.metric) == 5
     assert app.metric[0].value == "$0.0123"
     assert app.code
@@ -201,14 +216,14 @@ def test_all_tabs_render_mock_data(app: AppTest) -> None:
     assert any("Retries: 2" == item.value for item in app.caption)
 
 
-def test_chat_and_selection_persist(app: AppTest) -> None:
+def test_chat_and_selection_persist(app: AppTest, local_model: Model) -> None:
     """Send through a chosen agent/model and keep the resulting history on rerun."""
     app.radio(key="agent").set_value("backend").run()
-    app.selectbox(key="selected_model").select("ollama/gemma4:e4b").run()
+    app.selectbox(key="selected_model").select(f"{local_model.provider}/{local_model.model}").run()
     app.chat_input[0].set_value("Continue the backend work").run()
     assert not app.exception
     assert any("Mock reply from Backend" in item.value for item in app.markdown)
-    assert any("gemma4:e4b · common · user_pick" in item.value for item in app.caption)
+    assert any(f"{local_model.model} · common · user_pick" in item.value for item in app.caption)
     app.run()
     assert not app.exception
     assert app.radio(key="agent").value == "backend"
