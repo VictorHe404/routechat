@@ -9,8 +9,16 @@ from routechat.llm.types import ChatRequest, Message
 from routechat.router.types import RouteDecision
 
 
-def test_chat_request_round_trip() -> None:
-    req = ChatRequest(messages=[Message(role="user", content="hi")], model="gemma4:e4b")
+@pytest.fixture
+def model_config() -> dict:
+    """Load catalog values so schema examples never pin production model IDs."""
+    return yaml.safe_load(Path("config/models.yaml").read_text())
+
+
+def test_chat_request_round_trip(model_config: dict) -> None:
+    req = ChatRequest(
+        messages=[Message(role="user", content="hi")], model=model_config["local"]["model"]
+    )
 
     assert ChatRequest.model_validate_json(req.model_dump_json()) == req
 
@@ -32,14 +40,14 @@ def test_every_worker_role_has_an_artifact_kind() -> None:
     assert set(ROLE_ARTIFACT_KIND) == {"backend", "frontend", "slides"}
 
 
-def test_route_decision_is_local() -> None:
-    d = RouteDecision(provider="ollama", model="gemma4:e4b", tier="simple", routed_reason="pii:ssn")
+def test_route_decision_is_local(model_config: dict) -> None:
+    d = RouteDecision(**model_config["local"], tier="simple", routed_reason="pii:ssn")
 
     assert d.is_local
 
 
-def test_models_yaml_is_consistent() -> None:
-    cfg = yaml.safe_load(Path("config/models.yaml").read_text())
+def test_models_yaml_is_consistent(model_config: dict) -> None:
+    cfg = model_config
 
     assert cfg["local"]["provider"] == "ollama"
     assert set(cfg["tiers"]) == {"simple", "common", "advanced"}
