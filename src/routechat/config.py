@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     # Role agents (A2A). Comma-separated role=url pairs, e.g.
     # "backend=http://agent-backend:9001,frontend=http://agent-frontend:9002"
     agent_urls: str = ""
+    # Set only in role-agent containers.
+    agent_role: Literal["backend", "frontend", "slides"] = "backend"
+    agent_port: int = 9001
+    agent_public_url: str = ""  # URL other containers use, e.g. http://agent-backend:9001/
+
+    def agent_url_map(self) -> dict[str, str]:
+        """Parse AGENT_URLS ("role=url,role=url") into a dict."""
+        pairs = (p.split("=", 1) for p in self.agent_urls.split(",") if "=" in p)
+        return {role.strip(): url.strip() for role, url in pairs}
 
 
 @lru_cache

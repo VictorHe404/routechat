@@ -6,6 +6,22 @@ name: routechat
 x-app-env: &app-env
   DATABASE_URL: postgresql+psycopg://routechat:routechat@postgres:5432/routechat
   OLLAMA_BASE_URL: http://host.docker.internal:11434
+  AGENT_URLS: backend=http://agent-backend:9001/,frontend=http://agent-frontend:9002/,slides=http://agent-slides:9003/
+
+# Role agents: one image, three A2A servers, each with its own Agent Card.
+x-agent: &agent
+  image: routechat:dev
+  pull_policy: never
+  command: ["python", "-m", "routechat.agents.role_server"]
+  env_file:
+    - path: .env
+      required: false
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    postgres:
+      condition: service_healthy
+  restart: unless-stopped
 
 services:
   postgres:
@@ -46,6 +62,36 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+
+  agent-backend:
+    <<: *agent
+    environment:
+      <<: *app-env
+      AGENT_ROLE: backend
+      AGENT_PORT: "9001"
+      AGENT_PUBLIC_URL: http://agent-backend:9001/
+    ports:
+      - "9001:9001"
+
+  agent-frontend:
+    <<: *agent
+    environment:
+      <<: *app-env
+      AGENT_ROLE: frontend
+      AGENT_PORT: "9002"
+      AGENT_PUBLIC_URL: http://agent-frontend:9002/
+    ports:
+      - "9002:9002"
+
+  agent-slides:
+    <<: *agent
+    environment:
+      <<: *app-env
+      AGENT_ROLE: slides
+      AGENT_PORT: "9003"
+      AGENT_PUBLIC_URL: http://agent-slides:9003/
+    ports:
+      - "9003:9003"
 
   ui:
     image: routechat:dev
