@@ -204,3 +204,36 @@ def test_rate_limited_judge_call_is_retried(
     generate.side_effect = _RateLimited()
     result = asyncio.run(judge("Q", "A", "R", settings=settings))
     assert result.error == "Judge request failed (_RateLimited 429)"
+
+
+def test_rejudge_rescores_failed_multiagent_records(
+    tmp_path, settings: EvalSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Failed judgements are re-scored in place and the metrics follow."""
+    from evals import rejudge as rejudge_module
+
+    run = {
+        "suite": "multiagent",
+        "mode": "team",
+        "metrics": {"mean_judge_score": None, "judge_error_count": 1},
+        "records": [
+            {
+                "id": "project-01-todo",
+                "judge_error": "Judge request failed (ClientError 429)",
+                "artifacts": [{"role": "backend", "content": "code"}],
+            }
+        ],
+    }
+    path = tmp_path / "multiagent-team-run1.json"
+    path.write_text(json.dumps(run))
+    seen: list[tuple] = []
+
+    async def fake_judge(prompt, answer, reference, *, settings):
+        seen.append((prompt, answer, reference))
+        return judge_module.JudgeResult(score=8, rationale="ok")
+
+    monkeypatch.setattr(rejudge_module, "judge", fake_judge)
+    assert asyncio.run(rejudge_module.rejudge_file(path, settings, False)) == (1, 0)
+    saved = json.loads(path.read_text())
+    assert saved["metrics"] == {"mean_judge_score": 8.0, "judge_error_count": 0}
+    assert "## Backend\ncode" in seen[0][1]
