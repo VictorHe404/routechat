@@ -42,13 +42,18 @@ class FakeProvider:
         self.name = name
         self.bad_first = set(bad_first or ())
         self.calls: list[ChatRequest] = []
+        self.chat_updates: list[dict] = []  # task_updates a role agent asks for in chat
 
     async def chat(self, req: ChatRequest) -> ChatResponse:
         self.calls.append(req)
         system = req.messages[0].content
         if "Split the user's project request" in system:
             text = json.dumps(PLAN)
-        elif "Right now you are asked a question" in system or "Answer the user's" in system:
+        elif "Right now you are chatting with the user" in system:
+            text = json.dumps(
+                {"reply": "Backend finished the Todo API.", "task_updates": self.chat_updates}
+            )
+        elif "Answer the user's" in system:
             text = "Backend finished the Todo API."
         elif "Backend engineer" in system:
             text = "```python\n" + CODE + "```"

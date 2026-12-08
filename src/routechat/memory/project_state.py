@@ -110,6 +110,29 @@ class ProjectStateStore:
             s.flush()
             return t
 
+    def update_tasks(self, project_id: int, updates: list[dict], *, actor_role: str) -> list[Task]:
+        """Apply several {"task_id", "status"} changes all-or-nothing.
+
+        More than one change is a bulk update (G1: user only). Every change is scope-checked
+        before any is written, so a rejected batch leaves all statuses unchanged.
+        """
+        with self._sf.begin() as s:
+            if len(updates) > 1:
+                self._check_scope(actor_role, "bulk_update_tasks")
+            tasks = []
+            for u in updates:
+                t = s.get(Task, u["task_id"])
+                if t is None or t.project_id != project_id:
+                    raise NotFound(f"task {u['task_id']}")
+                if u["status"] not in ("todo", "doing", "done", "failed"):
+                    raise ValueError(f"bad status {u['status']!r}")
+                self._check_scope(actor_role, "update_task", task_role=t.role)
+                tasks.append(t)
+            for t, u in zip(tasks, updates, strict=True):
+                t.status = u["status"]
+            s.flush()
+            return tasks
+
     def list_tasks(self, project_id: int) -> Sequence[Task]:
         """A project's tasks by id."""
         with self._sf() as s:

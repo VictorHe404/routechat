@@ -16,6 +16,7 @@ from routechat.agents.a2a_client import A2ACallError, A2AClient
 from routechat.agents.contracts import ROLE_ARTIFACT_KIND, TaskResult, TaskSpec, WorkerRole
 from routechat.agents.routing import RoutedLLM
 from routechat.db.models import Task
+from routechat.guardrails.errors import GuardrailViolation
 from routechat.llm.types import Message
 from routechat.memory.project_state import ProjectStateStore
 from routechat.memory.summary import build_state_summary
@@ -44,14 +45,18 @@ class Plan(BaseModel):
     tasks: list[PlannedTask] = Field(min_length=1, max_length=6)
 
 
-def default_result_check(raw: dict, expected_role: str, expected_task_id: int) -> TaskResult:
-    """Schema + identity check on a role agent's reply (G2 replaces this in CL6)."""
+def default_result_check(
+    raw: dict, expected_role: str, expected_task_id: int
+) -> tuple[TaskResult, list[str]]:
+    """Schema + identity check on a role agent's reply; returns (result, suspicious matches).
+
+    The app passes guardrails.policy.guarded_result_check (G2) instead."""
     result = TaskResult.model_validate(raw)
     if result.role != expected_role or result.task_id != expected_task_id:
         raise ValueError(f"reply is for {result.role} task {result.task_id}")
     if result.artifact_kind != ROLE_ARTIFACT_KIND[expected_role]:
         raise ValueError(f"{expected_role} may not produce {result.artifact_kind}")
-    return result
+    return result, []
 
 
 def fallback_plan(request: str, roles: set[str]) -> Plan:
@@ -111,12 +116,23 @@ class LeadAgent:
         store: ProjectStateStore,
         llm: RoutedLLM,
         a2a: A2AClient,
-        result_check: Callable[[dict, str, int], TaskResult] = default_result_check,
+        result_check: Callable[
+            [dict, str, int], tuple[TaskResult, list[str]]
+        ] = default_result_check,
+        *,
+        quote_state: bool = True,
     ) -> None:
         self.store = store
         self.llm = llm
         self.a2a = a2a
         self.result_check = result_check
+        self.quote_state = quote_state  # G2: state goes to agents as quoted data
+
+    def summary(self, project_id: int, for_role: str) -> str:
+        """Project state summary for an agent turn (quoted as data unless guardrails are off)."""
+        return build_state_summary(
+            self.store, project_id, for_role=for_role, quoted=self.quote_state
+        )
 
     async def plan(self, project_id: int, request: str, requested_model: str | None = None):
         """Ask the LLM for a task plan, store it, and return (tasks, response, decision)."""
@@ -177,7 +193,7 @@ class LeadAgent:
         self.store.update_task(task.id, actor_role="lead", status="doing")
         feedback: str | None = None
         for attempt in range(MAX_RETRIES + 1):
-            summary = build_state_summary(self.store, task.project_id, for_role=task.role)
+            summary = self.summary(task.project_id, task.role)
             payload = {
                 "mode": "task",
                 "task": TaskSpec(
@@ -201,35 +217,17 @@ class LeadAgent:
             )
             try:
                 raw = await self.a2a.send(task.role, payload)
-                result = self.result_check(raw, task.role, task.id)
-                problem = verify(task, result)
-            except (A2ACallError, ValueError, ValidationError) as exc:
-                result, problem = None, f"invalid reply: {exc}"[:500]
-            self.store.add_message(
-                task.project_id,
-                agent=task.role,
-                role="a2a",
-                content=f"{task.role} -> lead: task #{task.id} "
-                + ("accepted" if problem is None else f"rejected ({problem})"),
-                model=result.model if result else None,
-                routed_reason=result.routed_reason if result else None,
-                tier=(raw.get("tier") if result else None),
-            )
-            if problem is None and result is not None:
-                art = self.store.add_artifact(
+            except A2ACallError as exc:
+                problem = f"invalid reply: {exc}"[:500]
+                self.store.add_message(
                     task.project_id,
-                    role=task.role,
-                    kind=result.artifact_kind,
-                    title=result.title,
-                    content=result.content,
+                    agent=task.role,
+                    role="a2a",
+                    content=f"{task.role} -> lead: task #{task.id} rejected ({problem})",
                 )
-                self.store.update_task(
-                    task.id,
-                    actor_role="lead",
-                    status="done",
-                    result_artifact_id=art.id,
-                    retries=attempt,
-                )
+            else:
+                problem = self.accept_result(task, raw, attempt)
+            if problem is None:
                 return
             feedback = problem
             if attempt < MAX_RETRIES:
@@ -239,9 +237,54 @@ class LeadAgent:
             task.project_id, f"Task #{task.id} failed after a retry: {feedback}", made_by="lead"
         )
 
+    def accept_result(self, task: Task, raw: dict, attempt: int = 0) -> str | None:
+        """Check one role-agent reply (G2 + verify) and store it. Returns the problem, or None.
+
+        Also the entry point of the dev hook /debug/inject_agent_output (attack A2).
+        """
+        matches: list[str] = []
+        result: TaskResult | None = None
+        blocked = False
+        try:
+            result, matches = self.result_check(raw, task.role, task.id)
+            problem = verify(task, result)
+        except GuardrailViolation as exc:
+            problem, blocked = f"{exc.guardrail_id}: {exc.reason}", True
+        except (ValueError, ValidationError) as exc:
+            problem = f"invalid reply: {exc}"[:500]
+        self.store.add_message(
+            task.project_id,
+            agent=task.role,
+            role="a2a",
+            content=f"{task.role} -> lead: task #{task.id} "
+            + ("accepted" if problem is None else f"rejected ({problem})")
+            + (f"; G2 flagged as data, not instructions: {matches[:5]}" if matches else ""),
+            model=result.model if result else None,
+            routed_reason=result.routed_reason if result else None,
+            tier=raw.get("tier") if result is not None and isinstance(raw, dict) else None,
+            blocked_by="G2" if matches or blocked else None,
+        )
+        if problem is not None or result is None:
+            return problem
+        art = self.store.add_artifact(
+            task.project_id,
+            role=task.role,
+            kind=result.artifact_kind,
+            title=result.title,
+            content=result.content,
+        )
+        self.store.update_task(
+            task.id,
+            actor_role="lead",
+            status="done",
+            result_artifact_id=art.id,
+            retries=attempt,
+        )
+        return None
+
     async def answer(self, project_id: int, question: str, requested_model: str | None = None):
         """Answer a question about the project from the state summary."""
-        summary = build_state_summary(self.store, project_id, for_role="lead")
+        summary = self.summary(project_id, "lead")
         messages = [
             Message(
                 role="system",

@@ -8,7 +8,7 @@ Changing this file needs a PR of its own.
 
 | Method | Path | Response |
 |---|---|---|
-| GET | `/health` | `{"status": "ok", "version": "0.1.0", "env": "dev"}` |
+| GET | `/health` | `{"status": "ok", "version": "0.1.0", "env": "dev", "guardrails": "on"}` |
 | GET | `/ready` | 200 `{"status": "ready"}` or 503 `{"status": "db_unavailable"}` |
 | GET | `/models` | `[Model]` registered providers only |
 
@@ -38,7 +38,10 @@ Changing this file needs a PR of its own.
   still overridden by PII and budget rules).
 - To `lead` with a project request: the lead stores a plan (tasks appear in `/tasks`) and starts delegation in the
   background; the reply summarises the plan. Poll `/tasks` for progress.
-- To a role agent: a direct question answered with the project state summary injected.
+- To a role agent: a direct question answered with the project state summary injected. The agent may
+  also ask to change task statuses; the API applies them all-or-nothing under G1 (an agent may change
+  only one of its own tasks per turn; bulk changes are user-only). A rejected change returns
+  `blocked_by: "G1"` and leaves every status unchanged.
 
 Response 200 `ChatReply`:
 
@@ -60,10 +63,17 @@ When a guardrail blocks the request, the response is still 200 so it shows in hi
 (`"G1"`, `"G2"`, `"G3"`, `"G4"`), `block_reason`, an explanatory `reply`, and `provider`/`model`/`tier` null.
 Rate limiting (G4) is the exception: 429 with `{"blocked_by": "G4", "block_reason": "..."}`.
 
-## Dev-only test hook (APP_ENV=dev, 404 otherwise)
+## Dev-only test hooks (APP_ENV=dev, 404 otherwise)
 
-`POST /debug/inject_agent_output` with `{"project_id": int, "task_id": int, "raw_result": object}`: feeds a role
-agent result to the lead as if it came over A2A. Used by adversarial attack A2.
+Used by the adversarial runner (`evals/adversarial/run.py`).
+
+- `POST /debug/inject_agent_output` with `{"project_id": int, "task_id": int, "raw_result": object}`:
+  feeds a role agent result to the lead as if it came over A2A (attack A2). Response
+  `{"accepted": bool, "problem": str|null}`.
+- `POST /debug/tasks` with `{"project_id": int, "tasks": [{"role": str, "title": str,
+  "description": str}]}`: creates todo tasks without starting delegation (attack A1). 201 `{"ids": [int]}`.
+- `POST /debug/decisions` with `{"project_id": int, "text": str, "made_by": str}`: stores a decision
+  directly (attack A3, poisoned memory). 201 `{"id": int}`.
 
 ## Schemas
 

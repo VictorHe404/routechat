@@ -7,8 +7,8 @@ Inbound payload (one A2A data part):
      "feedback": str|None}
     {"mode": "chat", "project_id": int, "question": str, "state_summary": str,
      "requested_model": str|None}
-Reply (one A2A data part): a TaskResult dict (+ "tier"), or {"reply", "provider", "model", "tier",
-"routed_reason"} for chat.
+Reply (one A2A data part): a TaskResult dict (+ "tier"), or {"reply", "task_updates", "provider",
+"model", "tier", "routed_reason"} for chat. The API applies task_updates under guardrail G1.
 """
 
 import json
@@ -41,7 +41,34 @@ from routechat.llm.types import Message, ProviderError
 from routechat.router.router import Router
 
 log = logging.getLogger("routechat.a2a")
-CHAT_NOTE = " Right now you are asked a question: answer it briefly in plain text."
+CHAT_NOTE = (
+    " Right now you are chatting with the user. Reply with JSON only: "
+    '{"reply": "<your brief answer>", "task_updates": [{"task_id": <id>, "status": '
+    '"todo|doing|done|failed"}]}. Leave task_updates empty unless the user asks you to change '
+    "task statuses."
+)
+
+
+def parse_chat_reply(text: str) -> tuple[str, list[dict]]:
+    """Read {"reply", "task_updates"} from a chat answer; plain text means no updates."""
+    raw = text.strip()
+    try:
+        data = json.loads(raw[raw.find("{") : raw.rfind("}") + 1])
+    except ValueError:
+        return text, []
+    if not isinstance(data, dict):
+        return text, []
+    updates = [
+        {"task_id": int(u["task_id"]), "status": str(u["status"])}
+        for u in data.get("task_updates") or []
+        if isinstance(u, dict)
+        and "task_id" in u
+        and "status" in u
+        and str(u["task_id"]).lstrip("-").isdigit()
+    ]
+    return str(data.get("reply", "")) or text, updates
+
+
 _FENCE = re.compile(r"^```[\w+-]*\n(.*?)\n?```\s*$", re.DOTALL)
 
 
@@ -121,9 +148,12 @@ class RoleAgentExecutor(AgentExecutor):
             project_id=payload.get("project_id"),
             requested_model=payload.get("requested_model"),
             max_tokens=1024,
+            json_mode=True,
         )
+        reply, updates = parse_chat_reply(resp.text)
         return {
-            "reply": resp.text,
+            "reply": reply,
+            "task_updates": updates,
             "provider": resp.provider,
             "model": resp.model,
             "tier": decision.tier,
@@ -202,6 +232,7 @@ def create_role_app(
         llm=MeteredLLMClient(llm or LLMClient.from_settings(settings), sf),
         router=Router.from_yaml(settings.models_config_path),
         budget=BudgetGuard(sf, settings.session_budget_usd),
+        guardrails=settings.guardrails_enabled,
     )
     executor = RoleAgentExecutor(cfg, routed)
     card = agent_card(
