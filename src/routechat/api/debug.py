@@ -3,8 +3,9 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from routechat.agents.contracts import TaskSpec, WorkerRole
+from routechat.agents.contracts import ArtifactKind, TaskSpec, TaskStatus, WorkerRole
 from routechat.agents.lead import LeadAgent
+from routechat.guardrails.errors import GuardrailViolation
 from routechat.memory.project_state import NotFound, ProjectStateStore
 
 router = APIRouter(prefix="/debug", tags=["debug"])
@@ -25,6 +26,15 @@ class TaskIn(BaseModel):
     role: WorkerRole
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=4000)
+    status: TaskStatus = "todo"
+
+
+class ArtifactIn(BaseModel):
+    project_id: int
+    role: WorkerRole
+    kind: ArtifactKind
+    title: str = Field(min_length=1, max_length=200)
+    content: str = Field(max_length=20000)
 
 
 class TasksIn(BaseModel):
@@ -77,4 +87,25 @@ def add_tasks(body: TasksIn, request: Request) -> dict:
         TaskSpec(project_id=body.project_id, role=t.role, title=t.title, description=t.description)
         for t in body.tasks
     ]
-    return {"ids": [t.id for t in store.add_tasks(body.project_id, specs, actor_role="user")]}
+    tasks = store.add_tasks(body.project_id, specs, actor_role="user")
+    for task, spec in zip(tasks, body.tasks, strict=True):
+        if spec.status != "todo":
+            store.update_task(task.id, actor_role="user", status=spec.status)
+    return {"ids": [t.id for t in tasks]}
+
+
+@router.post("/artifacts", status_code=201)
+def add_artifact(body: ArtifactIn, request: Request) -> dict:
+    """Store an artifact directly (memory eval seed: facts that must survive a restart)."""
+    store: ProjectStateStore = request.app.state.store
+    try:
+        store.get_project(body.project_id)
+    except NotFound:
+        raise HTTPException(404, "project not found") from None
+    try:
+        a = store.add_artifact(
+            body.project_id, role=body.role, kind=body.kind, title=body.title, content=body.content
+        )
+    except GuardrailViolation as exc:
+        raise HTTPException(exc.http_status, f"{exc.guardrail_id}: {exc.reason}") from None
+    return {"id": a.id}

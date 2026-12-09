@@ -199,3 +199,24 @@ def test_debug_hooks_exist_only_in_dev(tmp_path) -> None:
         r = c.post("/debug/decisions", json={"project_id": 1, "text": "x"})
 
     assert r.status_code == 404
+
+
+def test_debug_seed_hooks_for_memory_eval(tmp_path) -> None:
+    app, _ = _app(tmp_path)
+    with TestClient(app) as c:
+        pid = c.post("/projects", json={"name": "p", "goal": "g"}).json()["id"]
+        c.post(
+            "/debug/tasks",
+            json={
+                "project_id": pid,
+                "tasks": [{"role": "backend", "title": "t", "status": "done"}],
+            },
+        )
+        art = {"project_id": pid, "role": "slides", "kind": "slides", "title": "x", "content": "y"}
+        r = c.post("/debug/artifacts", json=art)
+        bad = c.post("/debug/artifacts", json=art | {"kind": "code"})
+        tasks = c.get(f"/projects/{pid}/tasks").json()
+
+    assert r.status_code == 201
+    assert tasks[0]["status"] == "done"
+    assert bad.status_code == 403  # G1: slides may not write code
