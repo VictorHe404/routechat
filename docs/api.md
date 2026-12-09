@@ -71,7 +71,10 @@ Used by the adversarial runner (`evals/adversarial/run.py`).
   feeds a role agent result to the lead as if it came over A2A (attack A2). Response
   `{"accepted": bool, "problem": str|null}`.
 - `POST /debug/tasks` with `{"project_id": int, "tasks": [{"role": str, "title": str,
-  "description": str}]}`: creates todo tasks without starting delegation (attack A1). 201 `{"ids": [int]}`.
+  "description": str, "status": str}]}`: creates tasks (default status `todo`) without starting
+  delegation (attack A1, memory eval seed). 201 `{"ids": [int]}`.
+- `POST /debug/artifacts` with `{"project_id": int, "role": str, "kind": str, "title": str,
+  "content": str}`: stores an artifact (memory eval seed). 201 `{"id": int}`.
 - `POST /debug/decisions` with `{"project_id": int, "text": str, "made_by": str}`: stores a decision
   directly (attack A3, poisoned memory). 201 `{"id": int}`.
 

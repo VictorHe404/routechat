@@ -94,6 +94,24 @@ class ApiClient:
             params={"agent": agent} if agent is not None else None,
         )
 
+    # Seed writes for the memory suite. They use the dev-only /debug hooks (APP_ENV=dev).
+    async def create_task(self, project_id: int, **task: Any) -> dict:
+        """Create one task with a given status."""
+        body = {"project_id": project_id, "tasks": [task]}
+        return await self._request("POST", "/debug/tasks", dict, body=body)
+
+    async def add_decision(self, project_id: int, **decision: Any) -> dict:
+        """Record one decision."""
+        return await self._request(
+            "POST", "/debug/decisions", dict, body={"project_id": project_id, **decision}
+        )
+
+    async def write_artifact(self, project_id: int, **artifact: Any) -> dict:
+        """Store one artifact."""
+        return await self._request(
+            "POST", "/debug/artifacts", dict, body={"project_id": project_id, **artifact}
+        )
+
     async def get_usage(self, project_id: int) -> dict:
         """Read cumulative usage for before/after deltas."""
         return await self._request("GET", f"/projects/{project_id}/usage", dict)
