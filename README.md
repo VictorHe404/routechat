@@ -76,6 +76,9 @@ Line numbers are for the v0.1.0 tag.
 
 ## Evaluation
 
+Results: [docs/eval_report.md](docs/eval_report.md). How it was built: [PROCESS_LOG.md](PROCESS_LOG.md).
+
+
 ```bash
 uv run python -m evals.adversarial.run                     # A1-A4, guardrails on
 GUARDRAILS_ENABLED=false docker compose up -d              # restart with guardrails off
@@ -125,5 +128,5 @@ API contract: `docs/api.md`. Design decisions: `docs/adr/`.
 
 - One user, no authentication; meant for a single laptop.
 - Cloud prices in `config/prices.yaml` are estimates.
-- Evals run once per setting unless noted, so variance is not measured.
+- Evals ran once per setting unless noted, so variance is not measured.
 - Role agents produce one artifact per task; there is no code execution or human review step.
