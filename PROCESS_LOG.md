@@ -1,6 +1,6 @@
 # Process log
 
-RouteChat was built by one developer (Victor) working with two AI coding agents between
+RouteChat was built by one developer (Runpeng) working with two AI coding agents between
 Nov 17 and Dec 10, 2026. Every change went issue → branch → pull request → CI → squash merge.
 
 **Who wrote what.** Claude (Claude Code) wrote the main line: shared contracts and API spec (#19),
